@@ -1,0 +1,78 @@
+services:
+  app:
+    profiles:
+      - public
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    mem_limit: 768m
+    environment:
+      APP_DATA_DIR: /data
+      APP_MODE: web
+      ENABLE_PUBLIC_DEPLOYMENT: ${ENABLE_PUBLIC_DEPLOYMENT:-false}
+      SESSION_HTTPS_ONLY: "true"
+    volumes:
+      - app_data:/data
+    expose:
+      - "8081"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - app_network
+
+  caddy:
+    profiles:
+      - public
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    pids_limit: 128
+    mem_limit: 256m
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in your shell or .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - app_network
+
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  app_network:
